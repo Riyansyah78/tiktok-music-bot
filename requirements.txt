@@ -1,0 +1,11 @@
+# TikTok Live Connection
+TikTokLive>=5.0.0
+
+# YouTube Downloader
+yt-dlp>=2023.0.0
+
+# Media Player
+python-vlc>=3.0.0
+
+# Optional: Deno for yt-dlp JS runtime
+# Install deno separately: https://deno.land/

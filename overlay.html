@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Music Overlay</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;background:transparent;overflow:hidden}
+
+  :root{
+    --bg:#121212;
+    --card:#181818;
+    --elevated:#282828;
+    --text:#ffffff;
+    --muted:#a7a7a7;
+    --accent:#1db954;
+    --accent-hover:#1ed760;
+  }
+
+  body{
+    font-family:'Inter',sans-serif;
+    color:var(--text);
+  }
+
+  #wrap{
+    position:fixed;
+    top:32px;
+    left:32px;
+    width:360px;
+    pointer-events:none;
+  }
+
+  /* ── Now Playing Card (Spotify style) ── */
+  #now-playing{
+    background:var(--card);
+    border-radius:8px;
+    padding:16px;
+    display:flex;
+    align-items:center;
+    gap:14px;
+    box-shadow:0 8px 24px rgba(0,0,0,.5);
+    transform:translateY(16px);
+    opacity:0;
+    transition:opacity .3s ease, transform .3s ease;
+    border:1px solid rgba(255,255,255,.06);
+    will-change:opacity, transform;
+  }
+  #now-playing.visible{
+    opacity:1;
+    transform:translateY(0);
+  }
+
+  /* Album art placeholder */
+  .album-art{
+    width:56px;
+    height:56px;
+    border-radius:4px;
+    background:linear-gradient(135deg,#404040,#202020);
+    flex-shrink:0;
+    display:grid;
+    place-items:center;
+    position:relative;
+    overflow:hidden;
+  }
+  .album-art::before{
+    content:'';
+    position:absolute;
+    inset:0;
+    background:linear-gradient(135deg,#1db954,#1ed760);
+    opacity:0;
+    transition:opacity .3s;
+  }
+  #now-playing.visible .album-art::before{opacity:.25}
+  .album-art svg{
+    width:24px;
+    height:24px;
+    fill:var(--text);
+    opacity:.6;
+    position:relative;
+    z-index:1;
+  }
+
+  .np-info{flex:1;overflow:hidden;min-width:0}
+  .np-label{
+    font-size:10px;
+    font-weight:600;
+    letter-spacing:.08em;
+    text-transform:uppercase;
+    color:var(--accent);
+    margin-bottom:4px;
+  }
+  .np-title{
+    font-size:15px;
+    font-weight:700;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    line-height:1.3;
+    color:var(--text);
+  }
+  /* Marquee animation dimatikan untuk performa */
+  .np-title.scroll{
+    display:inline-block;
+    white-space:nowrap;
+    /* animation:marquee 8s linear infinite; */
+  }
+  @keyframes marquee{
+    0%{transform:translateX(100%)}
+    100%{transform:translateX(-100%)}
+  }
+  .np-artist{
+    font-size:12px;
+    color:var(--muted);
+    font-weight:500;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .np-requester{
+    font-size:12px;
+    color:var(--muted);
+    margin-top:3px;
+    font-weight:500;
+  }
+
+  /* Spotify-style progress bar */
+  .progress-wrap{
+    margin-top:10px;
+    height:4px;
+    background:var(--elevated);
+    border-radius:2px;
+    overflow:hidden;
+    cursor:default;
+  }
+  .progress-bar{
+    height:100%;
+    background:var(--text);
+    border-radius:2px;
+    width:0%;
+    transition:width 0.3s ease;
+  }
+  #now-playing.visible .progress-wrap{
+    background:rgba(255,255,255,.15);
+  }
+  #now-playing.visible .progress-bar{
+    background:var(--text);
+  }
+
+  /* ── Queue Panel ── */
+  #queue-panel{
+    margin-top:10px;
+    background:var(--card);
+    border-radius:8px;
+    padding:14px 16px;
+    box-shadow:0 4px 16px rgba(0,0,0,.4);
+    transform:translateY(10px);
+    opacity:0;
+    transition:opacity .3s ease .1s, transform .3s ease .1s;
+    border:1px solid rgba(255,255,255,.06);
+    max-height:220px;
+    overflow:hidden;
+    will-change:opacity, transform;
+  }
+  #queue-panel.visible{opacity:1;transform:translateY(0)}
+
+  .q-header{
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin-bottom:10px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+  }
+
+  .q-item{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    padding:6px 0;
+    border-bottom:1px solid rgba(255,255,255,.06);
+    animation:fadeIn .25s ease both;
+  }
+  .q-item:last-child{border-bottom:none}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+  .q-num{
+    font-size:13px;
+    font-weight:600;
+    color:var(--muted);
+    width:18px;
+    text-align:center;
+    flex-shrink:0;
+  }
+  .q-title{
+    font-size:13px;
+    font-weight:500;
+    flex:1;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    color:var(--text);
+  }
+  .q-by{
+    font-size:11px;
+    color:var(--muted);
+    flex-shrink:0;
+    font-weight:500;
+  }
+
+  .q-more{
+    font-size:11px;
+    color:var(--muted);
+    text-align:center;
+    padding-top:6px;
+    opacity:.7;
+  }
+
+  /* Playing indicator dot */
+  .playing-dot{
+    width:10px;
+    height:10px;
+    border-radius:50%;
+    background:var(--accent);
+    box-shadow:0 0 8px var(--accent);
+    animation:pulse 2s ease-in-out infinite;
+    flex-shrink:0;
+  }
+  @keyframes pulse{
+    0%,100%{opacity:1;transform:scale(1)}
+    50%{opacity:.6;transform:scale(.85)}
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="now-playing">
+    <div class="album-art" id="album-art">
+      <svg viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+    </div>
+    <div class="np-info">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px">
+        <div class="playing-dot" id="playing-dot"></div>
+        <div class="np-label">Now Playing</div>
+      </div>
+      <div class="np-title" id="np-title">—</div>
+      <div class="np-artist" id="np-artist"></div>
+      <div class="np-requester">Requested by <span id="np-requester" style="color:var(--text);font-weight:600">—</span></div>
+      <div class="progress-wrap">
+        <div class="progress-bar" id="progress-bar"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:10px;color:var(--muted);font-weight:500">
+        <span id="time-elapsed">0:00</span>
+        <span id="time-total">0:00</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="queue-panel">
+    <div class="q-header">Next Up <span style="font-weight:400;color:var(--muted)">Queue</span></div>
+    <div id="queue-list"></div>
+  </div>
+</div>
+
+<script>
+  const npCard   = document.getElementById('now-playing');
+  const qPanel   = document.getElementById('queue-panel');
+  const npTitle  = document.getElementById('np-title');
+  const npArtist = document.getElementById('np-artist');
+  const npReq    = document.getElementById('np-requester');
+  const qList    = document.getElementById('queue-list');
+  const dot      = document.getElementById('playing-dot');
+  const progBar  = document.getElementById('progress-bar');
+  const timeElapsed = document.getElementById('time-elapsed');
+  const timeTotal = document.getElementById('time-total');
+
+  let currentTitle = null;
+  let failCount = 0;
+  let lastQueueHash = '';
+  let progressInterval = null;
+  const API_URL = (location.port === '8765') ? '/data' : 'http://127.0.0.1:8765/data';
+
+  function formatTime(seconds){
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  }
+
+  function updateProgress(startedAt, duration){
+    if(!startedAt || !duration) return;
+    
+    const elapsed = Date.now()/1000 - startedAt;
+    const progress = Math.min((elapsed / duration) * 100, 100);
+    progBar.style.width = progress + '%';
+    
+    // Update time display
+    timeElapsed.textContent = formatTime(Math.min(elapsed, duration));
+    timeTotal.textContent = formatTime(duration);
+    
+    // Stop jika sudah selesai
+    if(progress >= 100 && progressInterval){
+      clearInterval(progressInterval);
+      progressInterval = null;
+    }
+  }
+
+  function render(data){
+    const np = data.now_playing;
+    const q  = data.queue || [];
+
+    if(np){
+      npCard.classList.add('visible');
+      dot.style.display = '';
+
+      if(np.title !== currentTitle){
+        currentTitle = np.title;
+        npTitle.textContent = np.title;
+        npArtist.textContent = np.artist || '';
+        npReq.textContent = '@' + np.requester;
+
+        npTitle.classList.remove('scroll');
+        void npTitle.offsetWidth;
+        npTitle.classList.add('scroll');
+
+        // Reset progress bar dengan animasi smooth
+        progBar.style.transition = 'none';
+        progBar.style.width = '0%';
+        void progBar.offsetWidth;
+        progBar.style.transition = 'width 0.3s ease';
+
+        // Clear interval lama jika ada
+        if(progressInterval) clearInterval(progressInterval);
+        
+        // Update progress setiap 100ms untuk smooth animation
+        progressInterval = setInterval(() => {
+          updateProgress(np.started_at, np.duration);
+        }, 100);
+        
+        // Initial update
+        updateProgress(np.started_at, np.duration);
+      } else {
+        // Update progress untuk lagu yang sama
+        updateProgress(np.started_at, np.duration);
+      }
+    } else if (q.length > 0) {
+      // Ada antrian — tahan card tetap visible saat transisi lagu
+      npCard.classList.add('visible');
+      dot.style.display = 'none';
+      if (currentTitle !== null) {
+        currentTitle = null;
+        npTitle.textContent = 'Loading next track...';
+        npArtist.textContent = '';
+        npReq.textContent = '';
+        npTitle.classList.remove('scroll');
+        progBar.style.width = '0%';
+        if(progressInterval){
+          clearInterval(progressInterval);
+          progressInterval = null;
+        }
+      }
+    } else {
+      npCard.classList.remove('visible');
+      dot.style.display = 'none';
+      currentTitle = null;
+      if(progressInterval){
+        clearInterval(progressInterval);
+        progressInterval = null;
+      }
+    }
+
+    // Hanya update queue jika ada perubahan
+    const queueHash = JSON.stringify(q);
+    if(q.length > 0 && queueHash !== lastQueueHash){
+      qPanel.classList.add('visible');
+      const maxQueue = 5;
+      const displayQ = q.slice(0, maxQueue);
+      const remainingQ = q.length - maxQueue;
+
+      let html = displayQ.map((l,i) => `
+        <div class="q-item" style="animation-delay:${i*0.04}s">
+          <span class="q-num">${i+1}</span>
+          <span class="q-title">${esc(l.title)}${l.artist ? ' — ' + esc(l.artist) : ''}</span>
+          <span class="q-by">@${esc(l.requester)}</span>
+        </div>
+      `).join('');
+
+      if(remainingQ > 0){
+        html += `<div class="q-more">+${remainingQ} more in queue</div>`;
+      }
+
+      qList.innerHTML = html;
+      lastQueueHash = queueHash;
+    } else if(q.length === 0 && lastQueueHash !== ''){
+      qPanel.classList.remove('visible');
+      qList.innerHTML = '';
+      lastQueueHash = '';
+    }
+  }
+
+  function esc(s){
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  async function fetchData(){
+    try{
+      const r = await fetch(API_URL);
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      failCount = 0;
+      render(d);
+    }catch(e){
+      failCount++;
+      console.error(`Overlay fetch error (#${failCount}):`, e);
+    }
+  }
+
+  // Update setiap 1.5 detik - balance antara responsif dan performa
+  fetchData();
+  setInterval(fetchData, 1500);
+</script>
+</body>
+</html>
