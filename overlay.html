@@ -298,8 +298,8 @@
     progBar.style.width = progress + '%';
     
     // Update time display
-    timeElapsed.textContent = formatTime(Math.min(elapsed, duration));
-    timeTotal.textContent = formatTime(duration);
+    if(timeElapsed) timeElapsed.textContent = formatTime(Math.min(elapsed, duration));
+    if(timeTotal) timeTotal.textContent = formatTime(duration);
     
     // Stop jika sudah selesai
     if(progress >= 100 && progressInterval){
@@ -405,22 +405,62 @@
     return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   }
 
-  async function fetchData(){
-    try{
-      const r = await fetch(API_URL);
-      if(!r.ok) throw new Error('HTTP ' + r.status);
-      const d = await r.json();
-      failCount = 0;
-      render(d);
-    }catch(e){
-      failCount++;
-      console.error(`Overlay fetch error (#${failCount}):`, e);
+  function fetchData(){
+    // Coba fetch dulu, fallback ke XMLHttpRequest
+    if(typeof fetch !== 'undefined'){
+      fetch(API_URL, {cache: 'no-store'})
+        .then(function(r){
+          if(!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
+        .then(function(d){
+          failCount = 0;
+          render(d);
+        })
+        .catch(function(e){
+          failCount++;
+          console.error('Overlay fetch error #' + failCount + ':', e);
+          // Fallback ke XHR
+          fetchDataXHR();
+        });
+    } else {
+      fetchDataXHR();
     }
   }
 
-  // Update setiap 1.5 detik - balance antara responsif dan performa
+  function fetchDataXHR(){
+    try {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', API_URL, true);
+      xhr.onreadystatechange = function(){
+        if(xhr.readyState === 4){
+          if(xhr.status === 200){
+            try {
+              var d = JSON.parse(xhr.responseText);
+              failCount = 0;
+              render(d);
+            } catch(e) {
+              console.error('JSON parse error:', e);
+            }
+          } else {
+            failCount++;
+            console.error('XHR error #' + failCount + ' status:', xhr.status);
+          }
+        }
+      };
+      xhr.onerror = function(){
+        failCount++;
+        console.error('XHR network error #' + failCount);
+      };
+      xhr.send();
+    } catch(e) {
+      console.error('XHR exception:', e);
+    }
+  }
+
+  // Update setiap 2 detik
   fetchData();
-  setInterval(fetchData, 1500);
+  setInterval(fetchData, 2000);
 </script>
 </body>
 </html>

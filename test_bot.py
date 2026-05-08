@@ -9,6 +9,7 @@ import threading
 import json
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
+from urllib.parse import urlparse
 
 import yt_dlp
 import vlc
@@ -52,24 +53,42 @@ lock         = threading.RLock()  # reentrant lock untuk hindari deadlock
 
 # ── Overlay Server ────────────────────────────────────────────
 class OverlayHandler(SimpleHTTPRequestHandler):
+    def _send_cors_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "*")
+        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._send_cors_headers()
+        self.end_headers()
+
     def do_GET(self):
-        if self.path == "/data":
+        path = urlparse(self.path).path
+        if path == "/data":
             with lock:
                 data = json.dumps(overlay_data).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.end_headers()
-            self.wfile.write(data)
-        elif self.path in ("/", "/index.html", "/overlay.html"):
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self._send_cors_headers()
+                self.end_headers()
+                self.wfile.write(data)
+            except ConnectionAbortedError:
+                pass
+        elif path in ("/", "/index.html", "/overlay.html"):
             try:
                 with open(_DIR / "overlay.html", "rb") as f:
                     content = f.read()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
-                self.wfile.write(content)
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self._send_cors_headers()
+                    self.end_headers()
+                    self.wfile.write(content)
+                except ConnectionAbortedError:
+                    pass
             except Exception as e:
                 self.send_error(500, str(e))
         else:
